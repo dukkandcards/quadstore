@@ -33,7 +33,8 @@ import (
 //   - MigrateFromSnapshot from a Pebble source. SQLite source is
 //     supported via VACUUM INTO; Pebble snapshots not yet exposed.
 type PebbleStore struct {
-	inner *pebbleq.Store
+	inner   *pebbleq.Store
+	observe observerSlot // ObserveReads; readobserve.go
 }
 
 // OpenPebble opens or creates a Pebble-backed Store at path. path is
@@ -97,7 +98,7 @@ func (s *PebbleStore) Writer(ctx context.Context) (*PebbleWriter, error) {
 
 // Reader returns a *PebbleReader for this store.
 func (s *PebbleStore) Reader() *PebbleReader {
-	return &PebbleReader{inner: s.inner.Reader()}
+	return &PebbleReader{inner: s.inner.Reader(), observe: &s.observe}
 }
 
 // BulkLoader opens a *PebbleBulkLoader against the store. Wraps
@@ -280,7 +281,8 @@ func (w *PebbleWriter) CommitSync(ctx context.Context, b Batch) error {
 
 // PebbleReader is the Pebble-backed Reader.
 type PebbleReader struct {
-	inner *pebbleq.Reader
+	inner   *pebbleq.Reader
+	observe *observerSlot // the store's, so a reader made before ObserveReads still reports
 }
 
 // Find returns iter.Seq2[Quad, error] of every quad matching the
@@ -294,7 +296,7 @@ func (r *PebbleReader) Find(ctx context.Context, p Pattern) iter.Seq2[Quad, erro
 		Label:     p.Label,
 	}
 	innerSeq := r.inner.Find(ctx, pp)
-	return func(yield func(Quad, error) bool) {
+	return observeFind(ctx, r.observe.get(), p, func(yield func(Quad, error) bool) {
 		for pq, err := range innerSeq {
 			q := Quad{
 				Subject:   pq.Subject,
@@ -309,7 +311,7 @@ func (r *PebbleReader) Find(ctx context.Context, p Pattern) iter.Seq2[Quad, erro
 				return
 			}
 		}
-	}
+	})
 }
 
 // Count returns the number of quads matching the pattern.
@@ -320,7 +322,9 @@ func (r *PebbleReader) Count(ctx context.Context, p Pattern) (int64, error) {
 		Object:    p.Object,
 		Label:     p.Label,
 	}
-	return r.inner.Count(ctx, pp)
+	n, err := r.inner.Count(ctx, pp)
+	observeCount(ctx, r.observe.get(), p, n, err)
+	return n, err
 }
 
 // PebbleBulkLoader is the Pebble-backed bulk loader.

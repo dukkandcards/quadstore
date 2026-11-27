@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.2.5 — 2026-11-27 — a store can say what was read from it
+
+### Added
+- **`Store.ObserveReads(fn)` / `PebbleStore.ObserveReads(fn)`** — one function that every Reader of
+  the store reports its reads to (`readobserve.go`). A Find is reported once its iteration ends,
+  with the quads it yielded in order and `Complete` when the caller took the whole answer. A caller
+  that stops at the first match is reported with what it saw, marked incomplete. A Find nobody
+  iterates is not reported. A Count is reported with its number. The read's context is passed
+  through, so a caller can attribute each read to what it was computing. With no function set,
+  nothing is collected. Built for an output record (a generator's every read, with the version it
+  read): a store read from a hundred places has one place every read passes. Tested on both stores,
+  with a reader made before the function was set, and across goroutines under `-race`; each rule's
+  test fails with the rule removed.
+
 ## v0.3-track — 2026-05-06 — IngestSorted ladder validated end-to-end
 
 ### Added

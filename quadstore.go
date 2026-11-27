@@ -69,6 +69,7 @@ type Store struct {
 	defaultName  Partition // empty for single-file Stores
 	routeLabel   LabelRouter
 	routePattern PatternRouter
+	observe      observerSlot // ObserveReads; readobserve.go
 }
 
 // Open creates or opens a single-file quad store at path. Applies schema

@@ -33,7 +33,7 @@ func (s *Store) Reader() *Reader {
 func (r *Reader) Find(ctx context.Context, p Pattern) iter.Seq2[Quad, error] {
 	query, args := buildMatchQuery(p, false)
 	parts := r.store.partsForPattern(p)
-	return func(yield func(Quad, error) bool) {
+	return observeFind(ctx, r.store.observe.get(), p, func(yield func(Quad, error) bool) {
 		for _, conn := range parts {
 			rows, err := conn.db.QueryContext(ctx, query, args...)
 			if err != nil {
@@ -59,12 +59,18 @@ func (r *Reader) Find(ctx context.Context, p Pattern) iter.Seq2[Quad, error] {
 			}
 			rows.Close()
 		}
-	}
+	})
 }
 
 // Count returns the number of quads matching the pattern. On a
 // partitioned Store, sums across partitions if the read fans out.
 func (r *Reader) Count(ctx context.Context, p Pattern) (int64, error) {
+	total, err := r.count(ctx, p)
+	observeCount(ctx, r.store.observe.get(), p, total, err)
+	return total, err
+}
+
+func (r *Reader) count(ctx context.Context, p Pattern) (int64, error) {
 	query, args := buildMatchQuery(p, true)
 	parts := r.store.partsForPattern(p)
 	var total int64
